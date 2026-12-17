@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#a52e22">
+  <title>Рекуперативне гальмування — симулятор</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Рекуперативне гальмування</h1>
+    <p>Двигун постійного струму з маховиком · чисельне інтегрування RK4</p>
+  </div>
+  <div class="header-actions">
+    <button id="reset" class="secondary">Скинути параметри</button>
+    <button id="export">Експорт CSV</button>
+  </div>
+</header>
+<main>
+  <aside>
+    <form id="params">
+      <h2>Параметри моделі</h2>
+      <details open>
+        <summary>Двигун <span>Maxon DCX 22 L · 24 В</span></summary>
+        <p class="hint">Початкові параметри — <a target="_blank" rel="noopener" href="https://www.maxongroup.com/maxon/view/product/motor/dcmotor/DCX/DCX22/DCX22L01EBSL637?download=show">паспорт виробника</a>. Індуктивність 0,746 мГн наведено довідково: перехідні процеси струму не моделюються.</p>
+        <div class="fields" id="motor"></div>
+      </details>
+      <details open>
+        <summary>Маховик та швидкості</summary>
+        <div class="fields" id="mechanical"></div>
+      </details>
+      <details open>
+        <summary>Керування та втрати</summary>
+        <div class="fields" id="control"></div>
+        <p class="hint">Струм i = αω. ККД перетворювача та множник тертя — модельні припущення. Ліміт струму задано за номінальним тривалим струмом двигуна, а не за струмом короткого замикання.</p>
+      </details>
+      <button type="submit" class="primary">Обчислити</button>
+      <p id="status" class="hint" role="status" hidden></p>
+      <p id="error" role="alert" hidden></p>
+    </form>
+    <div class="panel derived"><h2>Розраховані величини</h2><dl id="derived"></dl></div>
+  </aside>
+  <section class="results">
+    <div class="metric-grid" aria-live="polite">
+      <div class="metric main-metric"><span>Частка рекуперованої енергії</span><strong id="eta">—</strong><small id="energy">—</small></div>
+      <div class="metric"><span>Час до порогової швидкості</span><strong id="time">—</strong><small id="coastTime">—</small></div>
+      <div class="metric"><span>Початковий струм генератора</span><strong id="current">—</strong><small id="currentLimit">—</small></div>
+    </div>
+    <div class="panel">
+      <div class="chart-heading"><h2>Баланс відібраної кінетичної енергії</h2><span id="deltaE">—</span></div>
+      <div id="bars"></div>
+      <div class="legend" id="balanceLegend"></div>
+      <p class="hint" id="balanceCheck"></p>
+    </div>
+    <div class="chart-grid">
+      <div class="panel">
+        <div class="chart-heading"><h2>Кутова швидкість</h2><label class="toggle">Масштаб <select id="zoom"><option value="fast">Гальмування</option><option value="full">Усі режими</option></select></label></div>
+        <canvas id="speedChart" role="img" aria-label="Кутова швидкість до порогової швидкості у трьох режимах"></canvas>
+        <div class="legend chart-legend" id="speedLegend"></div>
+      </div>
+      <div class="panel">
+        <h2>Енергія під час рекуперації</h2>
+        <canvas id="energyChart" role="img" aria-label="Кінетична енергія, рекуперована енергія та сума втрат у часі"></canvas>
+        <div class="legend chart-legend" id="energyLegend"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="chart-heading"><h2>Частка рекуперації залежно від початкового струму</h2><button class="secondary mini" id="optimize">Застосувати оптимум</button></div>
+      <canvas id="sweepChart" role="img" aria-label="Частка рекуперованої енергії залежно від початкового струму генератора"></canvas>
+      <div class="legend chart-legend" id="sweepLegend"></div>
+      <p id="optimum" class="hint"></p>
+    </div>
+    <div class="panel">
+      <h2>Порівняння режимів</h2>
+      <div class="table-scroll"><table><thead><tr><th scope="col">Режим</th><th scope="col">Час до ωf, с</th><th scope="col">На виході DC/DC, Дж</th><th scope="col">Втрати в обмотці, Дж</th><th scope="col">Тертя, Дж</th><th scope="col">Втрати в резисторі, Дж</th><th scope="col">Втрати DC/DC, Дж</th></tr></thead><tbody id="resultsTable"></tbody></table></div>
+    </div>
+    <div class="panel notes">
+      <h2>Фізична модель та припущення</h2>
+      <div class="flow">
+        <span>Ротор + маховик<br><b>½Jω²</b></span><i aria-hidden="true">→</i>
+        <span>DC-генератор<br><b>ε = kω</b></span><i aria-hidden="true">→</i>
+        <span>DC/DC<br><b>P = ηcUi</b></span><i aria-hidden="true">→</i>
+        <span>Вихід перетворювача<br><b>∫P dt</b></span>
+      </div>
+      <p>Струм додатний у генераторному напрямку: i = αω. ЕРС ε = kω, напруга на клемах U = ε − Ri, момент гальмування −ki. Рівняння руху: J dω/dt = −bω − ki. Вибіг: i = 0. Динамічне гальмування: потужність Ui розсіюється на еквівалентному зовнішньому резисторі.</p>
+      <p>Однаковий закон струму для динамічного та рекуперативного гальмування дає однакову швидкість у часі, але різні шляхи передачі енергії. Частка рекуперації — відношення енергії на виході DC/DC до зменшення кінетичної енергії між ω₀ та ωf; при ωf &gt; 0 система ще обертається.</p>
+      <p>Тертя наближено в'язким тертям за даними холостого ходу. Напруга і допустимий струм заряджання накопичувача, стартовий поріг DC/DC, PWM, сухе тертя, додаткові втрати маховика та нагрів не моделюються. Перетворювач умовно підтримує заданий струм за сталого ККД; рекуперована енергія не дорівнює гарантовано запасеній у батареї. Це розрахункова модель, не експеримент або проєкт безпечного стенда.</p>
+    </div>
+  </section>
+</main>
+<footer>Олена Яковенко · Український католицький університет · <a href="README.md">Опис моделі та джерела</a></footer>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>
