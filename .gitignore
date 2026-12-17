@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+coast.csv
+dynamic.csv
+regenerative.csv
+results.csv
+sweep.csv
